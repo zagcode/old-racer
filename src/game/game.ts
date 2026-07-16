@@ -1,6 +1,6 @@
 import { InputManager } from './input';
 import { Track } from './track';
-import { drawBackground, drawRoad, drawOffRoadWarning } from './scene';
+import { drawBackground, drawRoad, drawOffRoadWarning, drawCollisionFlash, worldToScreen } from './scene';
 import { drawCar } from './car';
 import { drawHud } from './hud';
 import { computeSpeed, computeSteer, isOffRoad, PHYSICS, type PhysicsTuning } from './physics';
@@ -12,12 +12,18 @@ import { applyTraits } from './traits';
 import { RACERS } from './racers';
 import { CARS } from './cars';
 import { advanceSurfaceCycle, applySurface, getSurface, type SurfaceType } from './surfaces';
+import { ObstacleField } from './obstacles';
+import { drawObstacle } from './obstacleSprites';
 
 const METERS_PER_DISTANCE_UNIT = 0.25;
 const SURFACE_CHANGE_SECONDS = 60;
 const SURFACE_CHANGE_METERS = 1000;
 const SURFACE_CHANGE_DISTANCE_UNITS = SURFACE_CHANGE_METERS / METERS_PER_DISTANCE_UNIT;
 const SURFACE_BANNER_SECONDS = 2.5;
+const OBSTACLE_DRAW_DISTANCE_UNITS = 1200;
+const OBSTACLE_COLLISION_WINDOW_UNITS = 18;
+const OBSTACLE_COLLISION_LATERAL_THRESHOLD = 0.22;
+const COLLISION_FLASH_SECONDS = 0.6;
 
 type GameState = 'menu' | 'select' | 'playing';
 
@@ -25,6 +31,7 @@ export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly input = new InputManager();
   private track = new Track();
+  private obstacles = new ObstacleField();
 
   private readonly width: number;
   private readonly height: number;
@@ -48,6 +55,7 @@ export class Game {
   private surfaceElapsedTime = 0;
   private surfaceElapsedDistance = 0;
   private surfaceBannerTimer = 0;
+  private collisionFlashTimer = 0;
 
   private speedFrac = 0; // 0..1 of tuning.MAX_SPEED_KMH
   private playerX = 0; // lateral offset, -1..1 is on the road
@@ -144,6 +152,8 @@ export class Game {
     this.tuning = applySurface(this.baseTuning, getSurface(this.surface).modifiers);
 
     this.track = new Track();
+    this.obstacles = new ObstacleField(modifiers.obstacleGapMultiplier);
+    this.collisionFlashTimer = 0;
     this.speedFrac = 0;
     this.playerX = 0;
     this.distance = 0;
@@ -190,6 +200,19 @@ export class Game {
 
     const effectiveCurve = this.track.curve * this.curveIntensity;
     this.playerX = computeSteer(this.playerX, controls, effectiveCurve, this.speedFrac, dt, this.tuning);
+
+    this.obstacles.update(this.distance, this.surface, OBSTACLE_DRAW_DISTANCE_UNITS);
+    const hit = this.obstacles.checkCollision(
+      this.distance,
+      this.playerX,
+      OBSTACLE_COLLISION_WINDOW_UNITS,
+      OBSTACLE_COLLISION_LATERAL_THRESHOLD,
+    );
+    if (hit) {
+      this.speedFrac *= this.tuning.COLLISION_SPEED_RETAIN;
+      this.collisionFlashTimer = COLLISION_FLASH_SECONDS;
+    }
+    this.collisionFlashTimer = Math.max(0, this.collisionFlashTimer - dt);
   }
 
   private render(nowMs: number): void {
@@ -230,8 +253,25 @@ export class Game {
       surfaceVisual: surfaceSpec.visual,
     });
 
+    for (const obstacle of this.obstacles.getVisible(this.distance, OBSTACLE_DRAW_DISTANCE_UNITS)) {
+      const placement = worldToScreen({
+        deltaDistance: obstacle.distance - this.distance,
+        drawDistanceUnits: OBSTACLE_DRAW_DISTANCE_UNITS,
+        width,
+        height,
+        horizonY: this.horizonY,
+        curve: effectiveCurve,
+        playerOffset: this.playerX,
+        lateralOffset: obstacle.lateralOffset,
+      });
+      if (placement.visible) {
+        drawObstacle(ctx, obstacle.type, placement.x, placement.y, placement.scale);
+      }
+    }
+
     const offRoadIntensity = Math.min(1, Math.max(0, Math.abs(this.playerX) - this.tuning.OFFROAD_LIMIT) * 2.5);
     drawOffRoadWarning(ctx, width, height, offRoadIntensity);
+    drawCollisionFlash(ctx, width, height, this.collisionFlashTimer / COLLISION_FLASH_SECONDS);
 
     let steerTilt = 0;
     if (this.input.left) steerTilt = -1;

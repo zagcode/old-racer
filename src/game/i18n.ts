@@ -18,6 +18,12 @@ export interface Strings {
   backHint: string;
   racerLabel: string;
   carLabel: string;
+  fuelLabel: string;
+  damageLabel: string;
+  gameOverTitle: string;
+  outOfFuelMessage: string;
+  wreckedMessage: string;
+  retryHint: string;
 }
 
 export const STRINGS: Record<Lang, Strings> = {
@@ -37,6 +43,12 @@ export const STRINGS: Record<Lang, Strings> = {
     backHint: 'ESC voltar',
     racerLabel: 'Corredor',
     carLabel: 'Carro',
+    fuelLabel: 'Combustível',
+    damageLabel: 'Dano',
+    gameOverTitle: 'FIM DE JOGO',
+    outOfFuelMessage: 'Sem combustível!',
+    wreckedMessage: 'Carro destruído!',
+    retryHint: 'Pressione ENTER para tentar de novo',
   },
   en: {
     gameTitle: 'OLD RACER',
@@ -54,6 +66,12 @@ export const STRINGS: Record<Lang, Strings> = {
     backHint: 'ESC back',
     racerLabel: 'Racer',
     carLabel: 'Car',
+    fuelLabel: 'Fuel',
+    damageLabel: 'Damage',
+    gameOverTitle: 'GAME OVER',
+    outOfFuelMessage: 'Out of fuel!',
+    wreckedMessage: 'Car wrecked!',
+    retryHint: 'Press ENTER to try again',
   },
   es: {
     gameTitle: 'OLD RACER',
@@ -71,6 +89,12 @@ export const STRINGS: Record<Lang, Strings> = {
     backHint: 'ESC atrás',
     racerLabel: 'Corredor',
     carLabel: 'Auto',
+    fuelLabel: 'Combustible',
+    damageLabel: 'Daño',
+    gameOverTitle: 'FIN DEL JUEGO',
+    outOfFuelMessage: '¡Sin combustible!',
+    wreckedMessage: '¡Auto destruido!',
+    retryHint: 'Presiona ENTER para intentar de nuevo',
   },
 };
 

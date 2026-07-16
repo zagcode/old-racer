@@ -1,10 +1,12 @@
-import { lerp } from './utils';
+import { clamp, lerp } from './utils';
 import type { SurfaceVisual } from './surfaces';
 
 const BANDS = 130;
 const ROAD_HALF_WIDTH_HORIZON = 4;
+const ROAD_HALF_WIDTH_BOTTOM_FRACTION = 0.46;
 const RUMBLE_MIN_HALF_WIDTH = 14;
 const LANE_MIN_HALF_WIDTH = 34;
+const CURVE_AMPLITUDE_FRACTION = 0.9;
 
 export function drawBackground(
   ctx: CanvasRenderingContext2D,
@@ -50,6 +52,27 @@ export function drawBackground(
   ctx.fill();
 }
 
+export interface RoadPerspective {
+  roadHalfWidth: number;
+  centerX: number;
+}
+
+/**
+ * Maps a depth `t` (0 at the horizon, 1 at the bottom of the screen) to the road's
+ * half-width and horizontal center at that depth. Shared by drawRoad (which sweeps `t`
+ * across every band) and obstacle placement (which needs it at one specific `t`), so
+ * an obstacle's drawn position always lines up with the road under it.
+ */
+export function roadPerspectiveAt(t: number, width: number, curve: number, playerOffset: number): RoadPerspective {
+  const persp = t * t;
+  const roadHalfWidthBottom = width * ROAD_HALF_WIDTH_BOTTOM_FRACTION;
+  const roadHalfWidth = lerp(ROAD_HALF_WIDTH_HORIZON, roadHalfWidthBottom, persp);
+  const curveOffset = curve * width * CURVE_AMPLITUDE_FRACTION * (1 - t) * (1 - t);
+  const playerShift = -playerOffset * roadHalfWidth;
+  const centerX = width / 2 + curveOffset + playerShift;
+  return { roadHalfWidth, centerX };
+}
+
 export interface RoadDrawSpec {
   width: number;
   height: number;
@@ -62,24 +85,18 @@ export interface RoadDrawSpec {
 
 export function drawRoad(ctx: CanvasRenderingContext2D, spec: RoadDrawSpec): void {
   const { width, height, horizonY, distance, curve, playerOffset, surfaceVisual } = spec;
-  const curveAmplitude = width * 0.9;
-  const roadHalfWidthBottom = width * 0.46;
   const stripePhase = distance * 0.12;
 
   for (let i = 0; i < BANDS; i++) {
     const t0 = i / BANDS;
     const t1 = (i + 1) / BANDS;
     const tm = (t0 + t1) / 2;
-    const persp = tm * tm;
 
     const y0 = Math.floor(horizonY + (height - horizonY) * t0);
     const y1 = Math.ceil(horizonY + (height - horizonY) * t1);
     const bandHeight = y1 - y0;
 
-    const roadHalfWidth = lerp(ROAD_HALF_WIDTH_HORIZON, roadHalfWidthBottom, persp);
-    const curveOffset = curve * curveAmplitude * (1 - tm) * (1 - tm);
-    const playerShift = -playerOffset * roadHalfWidth;
-    const centerX = width / 2 + curveOffset + playerShift;
+    const { roadHalfWidth, centerX } = roadPerspectiveAt(tm, width, curve, playerOffset);
 
     const stripeOn = Math.floor(stripePhase + i * 1.6) % 2 === 0;
 
@@ -113,4 +130,60 @@ export function drawOffRoadWarning(
   if (intensity <= 0) return;
   ctx.fillStyle = `rgba(200, 20, 20, ${0.18 * intensity})`;
   ctx.fillRect(0, 0, width, height);
+}
+
+export function drawCollisionFlash(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  intensity: number,
+): void {
+  if (intensity <= 0) return;
+  ctx.fillStyle = `rgba(255, 140, 20, ${0.28 * intensity})`;
+  ctx.fillRect(0, 0, width, height);
+}
+
+export interface ScreenPlacement {
+  x: number;
+  y: number;
+  scale: number;
+  visible: boolean;
+}
+
+export interface WorldToScreenSpec {
+  deltaDistance: number;
+  drawDistanceUnits: number;
+  width: number;
+  height: number;
+  horizonY: number;
+  curve: number;
+  playerOffset: number;
+  lateralOffset: number;
+}
+
+/**
+ * Places a world object (an obstacle) on screen given how far ahead of the player it
+ * is. `drawDistanceUnits` is how many world-distance units ahead the object starts
+ * being visible (at the horizon); it reaches the player (bottom of screen, scale 1)
+ * as `deltaDistance` shrinks to 0. Objects behind the player or beyond the draw
+ * distance are marked not visible.
+ */
+export function worldToScreen(spec: WorldToScreenSpec): ScreenPlacement {
+  const { deltaDistance, drawDistanceUnits, width, height, horizonY, curve, playerOffset, lateralOffset } = spec;
+
+  if (deltaDistance < 0 || deltaDistance > drawDistanceUnits) {
+    return { x: 0, y: 0, scale: 0, visible: false };
+  }
+
+  const t = clamp(1 - deltaDistance / drawDistanceUnits, 0, 1);
+  const y = horizonY + (height - horizonY) * t;
+  const { roadHalfWidth, centerX } = roadPerspectiveAt(t, width, curve, playerOffset);
+  const roadHalfWidthBottom = width * ROAD_HALF_WIDTH_BOTTOM_FRACTION;
+
+  return {
+    x: centerX + lateralOffset * roadHalfWidth,
+    y,
+    scale: roadHalfWidth / roadHalfWidthBottom,
+    visible: true,
+  };
 }

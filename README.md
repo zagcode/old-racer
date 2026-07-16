@@ -49,6 +49,17 @@ escorregadias nas curvas (barro ainda penaliza freio e direção mais que
 qualquer outra). O nome da superfície atual aparece no topo da tela e
 pisca por alguns segundos logo após a troca.
 
+## Obstáculos
+
+Cada terreno tem seu próprio obstáculo para desviar: asfalto→buracos,
+cimento→pneus, terra→pedras, grama→moitas, areia→castelo de areia,
+barro→lenha, gelo→iglus. Eles surgem à frente conforme a distância
+percorrida e crescem em perspectiva à medida que se aproximam. Bater em um
+reduz a velocidade bruscamente e dá um flash laranja na tela; a
+dificuldade escolhida controla tanto a frequência dos obstáculos (fácil =
+mais espaçados) quanto a severidade da batida (fácil = perde menos
+velocidade).
+
 ## Testes
 
 ```bash
@@ -59,13 +70,17 @@ npm run test:watch  # modo watch
 Os testes cobrem o comportamento mínimo das ações do jogo: acelerar, frear,
 virar, penalidade de sair da pista, escala dos parâmetros por dificuldade,
 por traits de corredor/carro e por superfície da pista, integridade dos
-dados de corredores/carros/superfícies (contagem exata de
-vantagens/desvantagens, labels traduzidos), geração de curvas da pista, o
-gatilho de troca de superfície (tempo OU distância, o que vier primeiro),
-navegação das telas de menu e seleção (trocar campo, mudar valor,
-confirmar) e leitura de teclado — inclusive teclas de toque único
-(Enter/Escape) via detecção de borda. Isso é para que mudanças futuras não
-quebrem esse contrato sem que os testes acusem.
+dados de corredores/carros/superfícies/obstáculos (contagem exata de
+vantagens/desvantagens, labels traduzidos, mapeamento 1:1 terreno→
+obstáculo), geração de curvas da pista, o gatilho de troca de superfície
+(tempo OU distância, o que vier primeiro), o spawn/colisão/poda de
+obstáculos (incluindo um bug real que um teste manual no navegador
+pegou: sem lookahead, obstáculos nunca ficavam visíveis a tempo de serem
+desviados), o posicionamento em perspectiva na tela, navegação das telas
+de menu e seleção (trocar campo, mudar valor, confirmar) e leitura de
+teclado — inclusive teclas de toque único (Enter/Escape) via detecção de
+borda. Isso é para que mudanças futuras não quebrem esse contrato sem que
+os testes acusem.
 
 ## Estrutura
 
@@ -74,7 +89,9 @@ quebrem esse contrato sem que os testes acusem.
 - `src/game/difficulty.ts` — presets de dificuldade que escalam o `PhysicsTuning` base.
 - `src/game/traits.ts` — aplica as vantagens/desvantagens de corredor e carro sobre o `PhysicsTuning`.
 - `src/game/racers.ts` / `src/game/cars.ts` — dados dos 5 corredores e 3 carros (nomes, traits, cores).
-- `src/game/surfaces.ts` — os 6 tipos de superfície de pista (modificadores de física, cores) e o gatilho puro de troca (`advanceSurfaceCycle`).
+- `src/game/surfaces.ts` — os 7 tipos de superfície de pista (modificadores de física, cores) e o gatilho puro de troca (`advanceSurfaceCycle`).
+- `src/game/obstacles.ts` — mapeamento terreno→obstáculo e o `ObstacleField` (spawn com lookahead, colisão, poda).
+- `src/game/obstacleSprites.ts` — desenho vetorial de cada obstáculo (buraco, pneu, pedra, moita, castelo de areia, lenha, iglu).
 - `src/game/i18n.ts` — strings localizadas (pt-BR/en/es).
 - `src/game/menuChrome.ts` — elementos visuais compartilhados entre as telas (fundo com volantes, linha de seleção em pílulas).
 - `src/game/menu.ts` — tela inicial (idioma/dificuldade) e sua transição pura de estado (`advanceMenu`).

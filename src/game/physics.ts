@@ -21,6 +21,8 @@ export interface PhysicsTuning {
   /** Display-only top speed shown on the HUD; scaled alongside DISTANCE_UNITS_PER_SEC_AT_MAX
    *  by the car's "top speed" trait so the number on screen matches how fast it actually goes. */
   MAX_SPEED_KMH: number;
+  /** Fraction of speedFrac kept after hitting an obstacle (0..1). Lower = harsher bump. */
+  COLLISION_SPEED_RETAIN: number;
 }
 
 /** Tunable constants for the car's minimum required feel on Medium difficulty, an average
@@ -40,6 +42,7 @@ export const PHYSICS: PhysicsTuning = {
   CURVE_DRIFT_STRENGTH: 0.8,
   DISTANCE_UNITS_PER_SEC_AT_MAX: 420,
   MAX_SPEED_KMH: 240,
+  COLLISION_SPEED_RETAIN: 0.55,
 };
 
 /**

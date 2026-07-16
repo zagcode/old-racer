@@ -31,6 +31,21 @@ describe('applyDifficulty', () => {
     const result = applyDifficulty(PHYSICS, { ...DIFFICULTY_SETTINGS.easy, offroadMaxSpeedFracMultiplier: 100 });
     expect(result.OFFROAD_MAX_SPEED_FRAC).toBeLessThanOrEqual(1);
   });
+
+  it('easy keeps more speed after hitting an obstacle than hard', () => {
+    const easy = applyDifficulty(PHYSICS, DIFFICULTY_SETTINGS.easy);
+    const hard = applyDifficulty(PHYSICS, DIFFICULTY_SETTINGS.hard);
+    expect(easy.COLLISION_SPEED_RETAIN).toBeGreaterThan(hard.COLLISION_SPEED_RETAIN);
+  });
+
+  it('keeps COLLISION_SPEED_RETAIN within 0..1 regardless of the multiplier', () => {
+    const result = applyDifficulty(PHYSICS, { ...DIFFICULTY_SETTINGS.easy, collisionSpeedRetainMultiplier: 100 });
+    expect(result.COLLISION_SPEED_RETAIN).toBeLessThanOrEqual(1);
+  });
+
+  it('easy has a larger obstacle gap multiplier than hard (sparser obstacles)', () => {
+    expect(DIFFICULTY_SETTINGS.easy.obstacleGapMultiplier).toBeGreaterThan(DIFFICULTY_SETTINGS.hard.obstacleGapMultiplier);
+  });
 });
 
 describe('cycleDifficulty', () => {
