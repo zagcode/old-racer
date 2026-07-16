@@ -1,14 +1,18 @@
 import type { Strings } from './i18n';
 
-export function drawHud(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  strings: Strings,
-  speedKmh: number,
-  distanceM: number,
-  showIntro: boolean,
-): void {
+export interface HudSpec {
+  strings: Strings;
+  speedKmh: number;
+  distanceM: number;
+  showIntro: boolean;
+  surfaceName: string;
+  /** True for a couple seconds right after the track surface changes, to draw attention to it. */
+  surfaceHighlighted: boolean;
+}
+
+export function drawHud(ctx: CanvasRenderingContext2D, width: number, height: number, spec: HudSpec): void {
+  const { strings, speedKmh, distanceM, showIntro, surfaceName, surfaceHighlighted } = spec;
+
   ctx.textBaseline = 'top';
   ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -26,6 +30,16 @@ export function drawHud(
   ctx.fillText(`${Math.floor(speedKmh)}`, panelX + 10, 16);
   ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
   ctx.fillText('km/h', panelX + 90, 24);
+
+  // Current road surface, top-center; pulses brighter for a couple seconds after it changes.
+  const surfacePanelW = 130;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.fillRect(width / 2 - surfacePanelW / 2, 12, surfacePanelW, 28);
+  ctx.fillStyle = surfaceHighlighted ? '#ffe36a' : '#c9c4d6';
+  ctx.font = surfaceHighlighted ? 'bold 14px ui-monospace, Consolas, monospace' : '13px ui-monospace, Consolas, monospace';
+  ctx.fillText(surfaceName, width / 2, 20);
+  ctx.textAlign = 'left';
 
   // Bottom-left corner, clear of the car (which is always centered at the bottom).
   ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';

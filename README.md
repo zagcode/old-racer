@@ -34,7 +34,20 @@ inicial), sempre preservando as escolhas já feitas.
 | `←` / `→`   | Virar o carro |
 | `Esc`       | Voltar à tela de seleção de corredor/carro |
 
-Sair da pista (grama) reduz a velocidade máxima, como no jogo original.
+Sair da pista (para a grama que margeia a estrada) reduz a velocidade
+máxima, como no jogo original.
+
+## Superfícies da pista
+
+A cada 60 segundos ou 1000 m percorridos (o que vier primeiro), a pista
+muda para um tipo de superfície diferente, escolhido aleatoriamente entre:
+asfalto, cimento, terra, grama, areia, barro e gelo. Cada uma tem cor
+própria e efeitos diferentes sobre aceleração, freio, direção, deslize nas
+curvas e velocidade máxima — cimento é a mais previsível; areia pesa mais
+na aceleração e na velocidade máxima; barro e gelo são as mais
+escorregadias nas curvas (barro ainda penaliza freio e direção mais que
+qualquer outra). O nome da superfície atual aparece no topo da tela e
+pisca por alguns segundos logo após a troca.
 
 ## Testes
 
@@ -44,13 +57,15 @@ npm run test:watch  # modo watch
 ```
 
 Os testes cobrem o comportamento mínimo das ações do jogo: acelerar, frear,
-virar, penalidade de sair da pista, escala dos parâmetros por dificuldade e
-por traits de corredor/carro, integridade dos dados de corredores/carros
-(contagem exata de vantagens/desvantagens, labels traduzidos), geração de
-curvas da pista, navegação das telas de menu e seleção (trocar campo,
-mudar valor, confirmar) e leitura de teclado — inclusive teclas de toque
-único (Enter/Escape) via detecção de borda. Isso é para que mudanças
-futuras não quebrem esse contrato sem que os testes acusem.
+virar, penalidade de sair da pista, escala dos parâmetros por dificuldade,
+por traits de corredor/carro e por superfície da pista, integridade dos
+dados de corredores/carros/superfícies (contagem exata de
+vantagens/desvantagens, labels traduzidos), geração de curvas da pista, o
+gatilho de troca de superfície (tempo OU distância, o que vier primeiro),
+navegação das telas de menu e seleção (trocar campo, mudar valor,
+confirmar) e leitura de teclado — inclusive teclas de toque único
+(Enter/Escape) via detecção de borda. Isso é para que mudanças futuras não
+quebrem esse contrato sem que os testes acusem.
 
 ## Estrutura
 
@@ -59,6 +74,7 @@ futuras não quebrem esse contrato sem que os testes acusem.
 - `src/game/difficulty.ts` — presets de dificuldade que escalam o `PhysicsTuning` base.
 - `src/game/traits.ts` — aplica as vantagens/desvantagens de corredor e carro sobre o `PhysicsTuning`.
 - `src/game/racers.ts` / `src/game/cars.ts` — dados dos 5 corredores e 3 carros (nomes, traits, cores).
+- `src/game/surfaces.ts` — os 6 tipos de superfície de pista (modificadores de física, cores) e o gatilho puro de troca (`advanceSurfaceCycle`).
 - `src/game/i18n.ts` — strings localizadas (pt-BR/en/es).
 - `src/game/menuChrome.ts` — elementos visuais compartilhados entre as telas (fundo com volantes, linha de seleção em pílulas).
 - `src/game/menu.ts` — tela inicial (idioma/dificuldade) e sua transição pura de estado (`advanceMenu`).

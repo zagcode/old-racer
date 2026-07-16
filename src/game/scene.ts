@@ -1,4 +1,5 @@
 import { lerp } from './utils';
+import type { SurfaceVisual } from './surfaces';
 
 const BANDS = 130;
 const ROAD_HALF_WIDTH_HORIZON = 4;
@@ -49,15 +50,18 @@ export function drawBackground(
   ctx.fill();
 }
 
-export function drawRoad(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  horizonY: number,
-  distance: number,
-  curve: number,
-  playerOffset: number,
-): void {
+export interface RoadDrawSpec {
+  width: number;
+  height: number;
+  horizonY: number;
+  distance: number;
+  curve: number;
+  playerOffset: number;
+  surfaceVisual: SurfaceVisual;
+}
+
+export function drawRoad(ctx: CanvasRenderingContext2D, spec: RoadDrawSpec): void {
+  const { width, height, horizonY, distance, curve, playerOffset, surfaceVisual } = spec;
   const curveAmplitude = width * 0.9;
   const roadHalfWidthBottom = width * 0.46;
   const stripePhase = distance * 0.12;
@@ -82,12 +86,12 @@ export function drawRoad(
     ctx.fillStyle = stripeOn ? '#2f8a3c' : '#256e30';
     ctx.fillRect(0, y0, width, bandHeight);
 
-    ctx.fillStyle = stripeOn ? '#5a5a63' : '#4f4f57';
+    ctx.fillStyle = stripeOn ? surfaceVisual.roadColorA : surfaceVisual.roadColorB;
     ctx.fillRect(centerX - roadHalfWidth, y0, roadHalfWidth * 2, bandHeight);
 
     if (roadHalfWidth > RUMBLE_MIN_HALF_WIDTH) {
       const rumbleWidth = Math.max(3, roadHalfWidth * 0.1);
-      ctx.fillStyle = stripeOn ? '#d5d5d5' : '#c0272c';
+      ctx.fillStyle = stripeOn ? surfaceVisual.rumbleColorA : surfaceVisual.rumbleColorB;
       ctx.fillRect(centerX - roadHalfWidth, y0, rumbleWidth, bandHeight);
       ctx.fillRect(centerX + roadHalfWidth - rumbleWidth, y0, rumbleWidth, bandHeight);
     }

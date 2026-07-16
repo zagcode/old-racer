@@ -11,8 +11,13 @@ import { applyDifficulty, DIFFICULTY_SETTINGS, type Difficulty } from './difficu
 import { applyTraits } from './traits';
 import { RACERS } from './racers';
 import { CARS } from './cars';
+import { advanceSurfaceCycle, applySurface, getSurface, type SurfaceType } from './surfaces';
 
 const METERS_PER_DISTANCE_UNIT = 0.25;
+const SURFACE_CHANGE_SECONDS = 60;
+const SURFACE_CHANGE_METERS = 1000;
+const SURFACE_CHANGE_DISTANCE_UNITS = SURFACE_CHANGE_METERS / METERS_PER_DISTANCE_UNIT;
+const SURFACE_BANNER_SECONDS = 2.5;
 
 type GameState = 'menu' | 'select' | 'playing';
 
@@ -32,8 +37,17 @@ export class Game {
   private racerIndex = 0;
   private carIndex = 0;
   private selectFocus: SelectFocus = 'racer';
+
+  // The car+driver+difficulty tuning, before the current road surface is factored in.
+  private baseTuning: PhysicsTuning = PHYSICS;
+  // baseTuning with the current surface's grip applied; this is what physics actually uses.
   private tuning: PhysicsTuning = PHYSICS;
   private curveIntensity = 1;
+
+  private surface: SurfaceType = 'asphalt';
+  private surfaceElapsedTime = 0;
+  private surfaceElapsedDistance = 0;
+  private surfaceBannerTimer = 0;
 
   private speedFrac = 0; // 0..1 of tuning.MAX_SPEED_KMH
   private playerX = 0; // lateral offset, -1..1 is on the road
@@ -120,8 +134,14 @@ export class Game {
     let tuning = applyDifficulty(PHYSICS, modifiers);
     tuning = applyTraits(tuning, RACERS[this.racerIndex].traits);
     tuning = applyTraits(tuning, CARS[this.carIndex].traits);
-    this.tuning = tuning;
+    this.baseTuning = tuning;
     this.curveIntensity = modifiers.curveIntensityMultiplier;
+
+    this.surface = 'asphalt';
+    this.surfaceElapsedTime = 0;
+    this.surfaceElapsedDistance = 0;
+    this.surfaceBannerTimer = SURFACE_BANNER_SECONDS;
+    this.tuning = applySurface(this.baseTuning, getSurface(this.surface).modifiers);
 
     this.track = new Track();
     this.speedFrac = 0;
@@ -129,6 +149,26 @@ export class Game {
     this.distance = 0;
     this.showIntro = true;
     this.state = 'playing';
+  }
+
+  private updateSurface(dt: number, distanceDelta: number): void {
+    this.surfaceBannerTimer = Math.max(0, this.surfaceBannerTimer - dt);
+
+    const { next, changed } = advanceSurfaceCycle(
+      { surface: this.surface, elapsedSeconds: this.surfaceElapsedTime, elapsedDistanceUnits: this.surfaceElapsedDistance },
+      dt,
+      distanceDelta,
+      SURFACE_CHANGE_SECONDS,
+      SURFACE_CHANGE_DISTANCE_UNITS,
+    );
+    this.surface = next.surface;
+    this.surfaceElapsedTime = next.elapsedSeconds;
+    this.surfaceElapsedDistance = next.elapsedDistanceUnits;
+
+    if (changed) {
+      this.tuning = applySurface(this.baseTuning, getSurface(this.surface).modifiers);
+      this.surfaceBannerTimer = SURFACE_BANNER_SECONDS;
+    }
   }
 
   private update(dt: number): void {
@@ -146,6 +186,7 @@ export class Game {
     const distanceDelta = this.speedFrac * this.tuning.DISTANCE_UNITS_PER_SEC_AT_MAX * dt;
     this.distance += distanceDelta;
     this.track.update(distanceDelta, dt);
+    this.updateSurface(dt, distanceDelta);
 
     const effectiveCurve = this.track.curve * this.curveIntensity;
     this.playerX = computeSteer(this.playerX, controls, effectiveCurve, this.speedFrac, dt, this.tuning);
@@ -176,9 +217,18 @@ export class Game {
     const strings = STRINGS[this.lang];
     const effectiveCurve = this.track.curve * this.curveIntensity;
     const bodyColors = CARS[this.carIndex].bodyColors;
+    const surfaceSpec = getSurface(this.surface);
 
     drawBackground(ctx, width, height, this.horizonY, effectiveCurve);
-    drawRoad(ctx, width, height, this.horizonY, this.distance, effectiveCurve, this.playerX);
+    drawRoad(ctx, {
+      width,
+      height,
+      horizonY: this.horizonY,
+      distance: this.distance,
+      curve: effectiveCurve,
+      playerOffset: this.playerX,
+      surfaceVisual: surfaceSpec.visual,
+    });
 
     const offRoadIntensity = Math.min(1, Math.max(0, Math.abs(this.playerX) - this.tuning.OFFROAD_LIMIT) * 2.5);
     drawOffRoadWarning(ctx, width, height, offRoadIntensity);
@@ -188,14 +238,13 @@ export class Game {
     else if (this.input.right) steerTilt = 1;
     drawCar(ctx, width / 2, height - 46, 0.68, steerTilt, bodyColors);
 
-    drawHud(
-      ctx,
-      width,
-      height,
+    drawHud(ctx, width, height, {
       strings,
-      this.speedFrac * this.tuning.MAX_SPEED_KMH,
-      this.distance * METERS_PER_DISTANCE_UNIT,
-      this.showIntro,
-    );
+      speedKmh: this.speedFrac * this.tuning.MAX_SPEED_KMH,
+      distanceM: this.distance * METERS_PER_DISTANCE_UNIT,
+      showIntro: this.showIntro,
+      surfaceName: surfaceSpec.name[this.lang],
+      surfaceHighlighted: this.surfaceBannerTimer > 0,
+    });
   }
 }
