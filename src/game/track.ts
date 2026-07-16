@@ -25,12 +25,16 @@ export class Track {
   /** Smoothed curvature currently being driven, -1..1. Used to bend the road and drift the car. */
   curve = 0;
 
-  constructor() {
+  private readonly rng: () => number;
+
+  /** `rng` is injectable so tests can force a deterministic sequence of segments. */
+  constructor(rng: () => number = Math.random) {
+    this.rng = rng;
     this.segments.push(this.pickNextSegment());
   }
 
   private pickNextSegment(): Segment {
-    const kind = SEGMENT_KINDS[Math.floor(Math.random() * SEGMENT_KINDS.length)];
+    const kind = SEGMENT_KINDS[Math.floor(this.rng() * SEGMENT_KINDS.length)];
     return { ...kind };
   }
 

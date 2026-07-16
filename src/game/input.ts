@@ -7,21 +7,36 @@ const TRACKED_KEYS = new Set([
 
 /** Reads the arrow keys that drive the car: Up accelerates, Down brakes, Left/Right steer. */
 export class InputManager {
-  private pressed = new Set<string>();
+  private readonly pressed = new Set<string>();
+
+  private readonly onKeyDown: (e: KeyboardEvent) => void;
+  private readonly onKeyUp: (e: KeyboardEvent) => void;
+  private readonly onBlur: () => void;
 
   constructor() {
-    window.addEventListener('keydown', (e) => {
+    this.onKeyDown = (e) => {
       if (!TRACKED_KEYS.has(e.key)) return;
       e.preventDefault();
       this.pressed.add(e.key);
-    });
-    window.addEventListener('keyup', (e) => {
+    };
+    this.onKeyUp = (e) => {
       if (!TRACKED_KEYS.has(e.key)) return;
       e.preventDefault();
       this.pressed.delete(e.key);
-    });
+    };
     // Avoid a key getting stuck "down" if the window loses focus mid-press.
-    window.addEventListener('blur', () => this.pressed.clear());
+    this.onBlur = () => this.pressed.clear();
+
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+  }
+
+  /** Detaches listeners. Call when the InputManager's owner is torn down. */
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
   }
 
   get accelerate(): boolean {
