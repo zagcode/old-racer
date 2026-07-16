@@ -1,7 +1,10 @@
+import type { Strings } from './i18n';
+
 export function drawHud(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
+  strings: Strings,
   speedKmh: number,
   distanceM: number,
   showIntro: boolean,
@@ -11,7 +14,7 @@ export function drawHud(
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
   ctx.fillRect(12, 12, 150, 34);
   ctx.fillStyle = '#f0d060';
-  ctx.fillText(`DIST  ${Math.floor(distanceM)} m`, 22, 22);
+  ctx.fillText(`${strings.distanceLabel}  ${Math.floor(distanceM)} m`, 22, 22);
 
   const panelW = 150;
   const panelX = width - panelW - 12;
@@ -24,6 +27,11 @@ export function drawHud(
   ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
   ctx.fillText('km/h', panelX + 90, 24);
 
+  // Bottom-left corner, clear of the car (which is always centered at the bottom).
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.font = '11px ui-monospace, Consolas, monospace';
+  ctx.fillText(strings.backHint, 12, height - 18);
+
   if (!showIntro) return;
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -34,9 +42,9 @@ export function drawHud(
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.font = 'bold 16px ui-monospace, Consolas, monospace';
-  ctx.fillText('OLD RACER', width / 2, height / 2 - 34);
+  ctx.fillText(strings.gameTitle, width / 2, height / 2 - 34);
   ctx.font = '13px ui-monospace, Consolas, monospace';
-  ctx.fillText('↑ acelerar   ↓ frear', width / 2, height / 2 - 8);
-  ctx.fillText('← →  vira o carro', width / 2, height / 2 + 12);
+  ctx.fillText(strings.pedalsHint, width / 2, height / 2 - 8);
+  ctx.fillText(strings.steerHint, width / 2, height / 2 + 12);
   ctx.textAlign = 'left';
 }

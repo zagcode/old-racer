@@ -94,4 +94,25 @@ describe('isOffRoad', () => {
     expect(isOffRoad(PHYSICS.OFFROAD_LIMIT + 0.01)).toBe(true);
     expect(isOffRoad(-(PHYSICS.OFFROAD_LIMIT + 0.01))).toBe(true);
   });
+
+  it('respects a custom tuning (e.g. a difficulty preset) instead of the default', () => {
+    const lenient = { ...PHYSICS, OFFROAD_LIMIT: 2 };
+    expect(isOffRoad(1.5, lenient)).toBe(false);
+    expect(isOffRoad(1.5)).toBe(true);
+  });
+});
+
+describe('custom tuning (difficulty presets)', () => {
+  it('computeSpeed uses the provided tuning instead of the PHYSICS default', () => {
+    const gentle = { ...PHYSICS, ACCEL_PER_SEC: 5 };
+    const result = computeSpeed(0.2, makeControls({ accelerate: true }), false, 0.1, gentle);
+    expect(result).toBeCloseTo(0.2 + 5 * 0.1);
+    expect(result).not.toBeCloseTo(0.2 + PHYSICS.ACCEL_PER_SEC * 0.1);
+  });
+
+  it('computeSteer uses the provided tuning instead of the PHYSICS default', () => {
+    const tightWall = { ...PHYSICS, WALL_LIMIT: 0.5 };
+    const result = computeSteer(0, makeControls({ right: true }), 0, 1, 10, tightWall);
+    expect(result).toBe(0.5);
+  });
 });

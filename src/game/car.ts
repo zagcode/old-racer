@@ -1,7 +1,15 @@
+export interface CarBodyColors {
+  top: string;
+  bottom: string;
+}
+
+const DEFAULT_BODY_COLORS: CarBodyColors = { top: '#ff5f6d', bottom: '#a4111f' };
+
 /**
  * Draws the player's car as seen from behind (rear view), the classic
  * OutRun/Enduro camera angle. `x, y` is the anchor at the rear bumper's
  * center; `tilt` (-1..1) leans the car into a turn for steering feedback.
+ * `bodyColors` lets the chosen car (see cars.ts) show its own paint job.
  */
 export function drawCar(
   ctx: CanvasRenderingContext2D,
@@ -9,6 +17,7 @@ export function drawCar(
   y: number,
   scale: number,
   tilt: number,
+  bodyColors: CarBodyColors = DEFAULT_BODY_COLORS,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -30,8 +39,8 @@ export function drawCar(
 
   // Body (trapezoid: wider at the bumper, narrower at the roof).
   const body = ctx.createLinearGradient(0, -120, 0, 4);
-  body.addColorStop(0, '#ff5f6d');
-  body.addColorStop(1, '#a4111f');
+  body.addColorStop(0, bodyColors.top);
+  body.addColorStop(1, bodyColors.bottom);
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.moveTo(-50, 4);

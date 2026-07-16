@@ -63,11 +63,59 @@ describe('InputManager', () => {
     expect(input.any).toBe(true);
   });
 
-  it('ignores keys that do not drive the car', () => {
+  it('"any" only reflects driving keys, not Enter/Escape', () => {
+    // Regression: Enter starts the game from the menu; if `any` counted it, the
+    // on-screen driving instructions would be dismissed before the player ever
+    // touched the arrow keys.
     input = new InputManager();
-    press('a');
+    press('Enter');
     press('Escape');
     expect(input.any).toBe(false);
+
+    press('ArrowUp');
+    expect(input.any).toBe(true);
+  });
+
+  it('ignores keys with no meaning to the game', () => {
+    input = new InputManager();
+    press('a');
+    press('Tab');
+    expect(input.any).toBe(false);
+  });
+
+  it('tracks Enter and Escape for menu/back-to-menu navigation', () => {
+    input = new InputManager();
+    press('Enter');
+    expect(input.consumePressed('Enter')).toBe(true);
+    release('Enter');
+
+    press('Escape');
+    expect(input.consumePressed('Escape')).toBe(true);
+    release('Escape');
+  });
+
+  describe('consumePressed', () => {
+    it('fires once per physical press and stays false while the key is held', () => {
+      input = new InputManager();
+      press('Enter');
+      expect(input.consumePressed('Enter')).toBe(true);
+      expect(input.consumePressed('Enter')).toBe(false);
+      expect(input.consumePressed('Enter')).toBe(false);
+    });
+
+    it('fires again after the key is released and pressed a second time', () => {
+      input = new InputManager();
+      press('Enter');
+      expect(input.consumePressed('Enter')).toBe(true);
+      release('Enter');
+      press('Enter');
+      expect(input.consumePressed('Enter')).toBe(true);
+    });
+
+    it('is false for a key that was never pressed', () => {
+      input = new InputManager();
+      expect(input.consumePressed('Enter')).toBe(false);
+    });
   });
 
   it('prevents default browser behavior for tracked keys only', () => {

@@ -3,21 +3,39 @@ import { Track } from './track';
 import { drawBackground, drawRoad, drawOffRoadWarning } from './scene';
 import { drawCar } from './car';
 import { drawHud } from './hud';
-import { computeSpeed, computeSteer, isOffRoad, PHYSICS } from './physics';
+import { computeSpeed, computeSteer, isOffRoad, PHYSICS, type PhysicsTuning } from './physics';
+import { advanceMenu, drawMenu, type MenuFocus } from './menu';
+import { advanceSelect, drawSelect, type SelectFocus } from './select';
+import { STRINGS, type Lang } from './i18n';
+import { applyDifficulty, DIFFICULTY_SETTINGS, type Difficulty } from './difficulty';
+import { applyTraits } from './traits';
+import { RACERS } from './racers';
+import { CARS } from './cars';
 
-const MAX_SPEED_KMH = 240;
 const METERS_PER_DISTANCE_UNIT = 0.25;
+
+type GameState = 'menu' | 'select' | 'playing';
 
 export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly input = new InputManager();
-  private readonly track = new Track();
+  private track = new Track();
 
   private readonly width: number;
   private readonly height: number;
   private readonly horizonY: number;
 
-  private speedFrac = 0; // 0..1 of MAX_SPEED_KMH
+  private state: GameState = 'menu';
+  private lang: Lang = 'pt-BR';
+  private difficulty: Difficulty = 'medium';
+  private menuFocus: MenuFocus = 'language';
+  private racerIndex = 0;
+  private carIndex = 0;
+  private selectFocus: SelectFocus = 'racer';
+  private tuning: PhysicsTuning = PHYSICS;
+  private curveIntensity = 1;
+
+  private speedFrac = 0; // 0..1 of tuning.MAX_SPEED_KMH
   private playerX = 0; // lateral offset, -1..1 is on the road
   private distance = 0;
   private lastTime = 0;
@@ -38,41 +56,146 @@ export class Game {
     const dt = this.lastTime === 0 ? 0 : Math.min((time - this.lastTime) / 1000, 0.05);
     this.lastTime = time;
 
-    this.update(dt);
-    this.render();
+    if (this.state === 'menu') {
+      this.updateMenu();
+    } else if (this.state === 'select') {
+      this.updateSelect();
+    } else {
+      this.update(dt);
+    }
+    this.render(time);
 
     requestAnimationFrame(this.loop);
   };
 
+  private updateMenu(): void {
+    const input = this.input;
+
+    const toggleFocus = input.consumePressed('ArrowUp') || input.consumePressed('ArrowDown');
+    let direction: -1 | 0 | 1 = 0;
+    if (input.consumePressed('ArrowRight')) direction = 1;
+    else if (input.consumePressed('ArrowLeft')) direction = -1;
+    const confirm = input.consumePressed('Enter');
+
+    const { next, start } = advanceMenu(
+      { lang: this.lang, difficulty: this.difficulty, focus: this.menuFocus },
+      { toggleFocus, direction, confirm },
+    );
+    this.lang = next.lang;
+    this.difficulty = next.difficulty;
+    this.menuFocus = next.focus;
+
+    if (start) this.state = 'select';
+  }
+
+  private updateSelect(): void {
+    const input = this.input;
+
+    if (input.consumePressed('Escape')) {
+      this.state = 'menu';
+      return;
+    }
+
+    const toggleFocus = input.consumePressed('ArrowUp') || input.consumePressed('ArrowDown');
+    let direction: -1 | 0 | 1 = 0;
+    if (input.consumePressed('ArrowRight')) direction = 1;
+    else if (input.consumePressed('ArrowLeft')) direction = -1;
+    const confirm = input.consumePressed('Enter');
+
+    const { next, start } = advanceSelect(
+      { racerIndex: this.racerIndex, carIndex: this.carIndex, focus: this.selectFocus },
+      { toggleFocus, direction, confirm },
+      RACERS.length,
+      CARS.length,
+    );
+    this.racerIndex = next.racerIndex;
+    this.carIndex = next.carIndex;
+    this.selectFocus = next.focus;
+
+    if (start) this.startGame();
+  }
+
+  private startGame(): void {
+    const modifiers = DIFFICULTY_SETTINGS[this.difficulty];
+    let tuning = applyDifficulty(PHYSICS, modifiers);
+    tuning = applyTraits(tuning, RACERS[this.racerIndex].traits);
+    tuning = applyTraits(tuning, CARS[this.carIndex].traits);
+    this.tuning = tuning;
+    this.curveIntensity = modifiers.curveIntensityMultiplier;
+
+    this.track = new Track();
+    this.speedFrac = 0;
+    this.playerX = 0;
+    this.distance = 0;
+    this.showIntro = true;
+    this.state = 'playing';
+  }
+
   private update(dt: number): void {
+    if (this.input.consumePressed('Escape')) {
+      this.state = 'select';
+      return;
+    }
     if (this.input.any) this.showIntro = false;
 
     const controls = this.input;
-    const offRoad = isOffRoad(this.playerX);
+    const offRoad = isOffRoad(this.playerX, this.tuning);
 
-    this.speedFrac = computeSpeed(this.speedFrac, controls, offRoad, dt);
+    this.speedFrac = computeSpeed(this.speedFrac, controls, offRoad, dt, this.tuning);
 
-    const distanceDelta = this.speedFrac * PHYSICS.DISTANCE_UNITS_PER_SEC_AT_MAX * dt;
+    const distanceDelta = this.speedFrac * this.tuning.DISTANCE_UNITS_PER_SEC_AT_MAX * dt;
     this.distance += distanceDelta;
     this.track.update(distanceDelta, dt);
 
-    this.playerX = computeSteer(this.playerX, controls, this.track.curve, this.speedFrac, dt);
+    const effectiveCurve = this.track.curve * this.curveIntensity;
+    this.playerX = computeSteer(this.playerX, controls, effectiveCurve, this.speedFrac, dt, this.tuning);
   }
 
-  private render(): void {
-    const { ctx, width, height, horizonY } = this;
+  private render(nowMs: number): void {
+    const { ctx, width, height } = this;
 
-    drawBackground(ctx, width, height, horizonY, this.track.curve);
-    drawRoad(ctx, width, height, horizonY, this.distance, this.track.curve, this.playerX);
+    if (this.state === 'menu') {
+      drawMenu(ctx, width, height, { lang: this.lang, difficulty: this.difficulty, focus: this.menuFocus }, nowMs);
+      return;
+    }
 
-    const offRoadIntensity = Math.min(1, Math.max(0, Math.abs(this.playerX) - PHYSICS.OFFROAD_LIMIT) * 2.5);
+    if (this.state === 'select') {
+      drawSelect(
+        ctx,
+        width,
+        height,
+        this.lang,
+        RACERS,
+        CARS,
+        { racerIndex: this.racerIndex, carIndex: this.carIndex, focus: this.selectFocus },
+        nowMs,
+      );
+      return;
+    }
+
+    const strings = STRINGS[this.lang];
+    const effectiveCurve = this.track.curve * this.curveIntensity;
+    const bodyColors = CARS[this.carIndex].bodyColors;
+
+    drawBackground(ctx, width, height, this.horizonY, effectiveCurve);
+    drawRoad(ctx, width, height, this.horizonY, this.distance, effectiveCurve, this.playerX);
+
+    const offRoadIntensity = Math.min(1, Math.max(0, Math.abs(this.playerX) - this.tuning.OFFROAD_LIMIT) * 2.5);
     drawOffRoadWarning(ctx, width, height, offRoadIntensity);
 
     let steerTilt = 0;
     if (this.input.left) steerTilt = -1;
     else if (this.input.right) steerTilt = 1;
-    drawCar(ctx, width / 2, height - 46, 0.68, steerTilt);
+    drawCar(ctx, width / 2, height - 46, 0.68, steerTilt, bodyColors);
 
-    drawHud(ctx, width, height, this.speedFrac * MAX_SPEED_KMH, this.distance * METERS_PER_DISTANCE_UNIT, this.showIntro);
+    drawHud(
+      ctx,
+      width,
+      height,
+      strings,
+      this.speedFrac * this.tuning.MAX_SPEED_KMH,
+      this.distance * METERS_PER_DISTANCE_UNIT,
+      this.showIntro,
+    );
   }
 }
