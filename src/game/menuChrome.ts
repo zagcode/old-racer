@@ -25,7 +25,13 @@ export function drawMenuBackground(ctx: CanvasRenderingContext2D, width: number,
 
   if (art) {
     drawImageCover(ctx, art, width, height);
-    ctx.fillStyle = 'rgba(12, 8, 20, 0.55)';
+    // Lighter near the top so the "OLD RACER" sign painted into the photo stays bright
+    // and easy to read; darker below, where it needs to compete with UI text/pills.
+    const overlay = ctx.createLinearGradient(0, 0, 0, height);
+    overlay.addColorStop(0, 'rgba(12, 8, 20, 0.15)');
+    overlay.addColorStop(0.22, 'rgba(12, 8, 20, 0.55)');
+    overlay.addColorStop(1, 'rgba(12, 8, 20, 0.55)');
+    ctx.fillStyle = overlay;
     ctx.fillRect(0, 0, width, height);
   } else {
     const sky = ctx.createLinearGradient(0, 0, 0, height);
