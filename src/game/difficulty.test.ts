@@ -46,6 +46,14 @@ describe('applyDifficulty', () => {
   it('easy has a larger obstacle gap multiplier than hard (sparser obstacles)', () => {
     expect(DIFFICULTY_SETTINGS.easy.obstacleGapMultiplier).toBeGreaterThan(DIFFICULTY_SETTINGS.hard.obstacleGapMultiplier);
   });
+
+  it('easy damages the car less per hit than hard', () => {
+    expect(DIFFICULTY_SETTINGS.easy.collisionDamageMultiplier).toBeLessThan(DIFFICULTY_SETTINGS.hard.collisionDamageMultiplier);
+  });
+
+  it('easy burns fuel slower than hard', () => {
+    expect(DIFFICULTY_SETTINGS.easy.fuelConsumptionMultiplier).toBeLessThan(DIFFICULTY_SETTINGS.hard.fuelConsumptionMultiplier);
+  });
 });
 
 describe('cycleDifficulty', () => {

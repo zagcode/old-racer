@@ -3,35 +3,53 @@ import { Track } from './track';
 import { drawBackground, drawRoad, drawOffRoadWarning, drawCollisionFlash, worldToScreen } from './scene';
 import { drawCar } from './car';
 import { drawHud } from './hud';
+import { drawGameOver } from './gameOver';
 import { computeSpeed, computeSteer, isOffRoad, PHYSICS, type PhysicsTuning } from './physics';
 import { advanceMenu, drawMenu, type MenuFocus } from './menu';
 import { advanceSelect, drawSelect, type SelectFocus } from './select';
 import { STRINGS, type Lang } from './i18n';
-import { applyDifficulty, DIFFICULTY_SETTINGS, type Difficulty } from './difficulty';
+import { applyDifficulty, DIFFICULTY_SETTINGS, type Difficulty, type DifficultyModifiers } from './difficulty';
 import { applyTraits } from './traits';
 import { RACERS } from './racers';
 import { CARS } from './cars';
 import { advanceSurfaceCycle, applySurface, getSurface, type SurfaceType } from './surfaces';
-import { ObstacleField } from './obstacles';
+import { ObstacleField, type ObstacleType } from './obstacles';
 import { drawObstacle } from './obstacleSprites';
+import { PickupField, type PickupCategory, type PickupTier } from './pickups';
+import { drawPickup } from './pickupSprites';
+import { applyDamage, checkGameOver, consumeFuel, refuel, STATUS_MAX, type GameOverReason } from './raceStatus';
 
 const METERS_PER_DISTANCE_UNIT = 0.25;
 const SURFACE_CHANGE_SECONDS = 60;
 const SURFACE_CHANGE_METERS = 1000;
 const SURFACE_CHANGE_DISTANCE_UNITS = SURFACE_CHANGE_METERS / METERS_PER_DISTANCE_UNIT;
 const SURFACE_BANNER_SECONDS = 2.5;
-const OBSTACLE_DRAW_DISTANCE_UNITS = 1200;
-const OBSTACLE_COLLISION_WINDOW_UNITS = 18;
-const OBSTACLE_COLLISION_LATERAL_THRESHOLD = 0.22;
+const TRACK_ENTITY_DRAW_DISTANCE_UNITS = 1200;
+const COLLISION_WINDOW_UNITS = 18;
+const OBSTACLE_LATERAL_THRESHOLD = 0.22;
+const PICKUP_LATERAL_THRESHOLD = 0.3;
 const COLLISION_FLASH_SECONDS = 0.6;
+const COLLISION_DAMAGE_PER_HIT = 25;
+// A full tank lasts ~3000m of travel at Medium difficulty.
+const FUEL_CONSUMPTION_PER_DISTANCE_UNIT = STATUS_MAX / (3000 / METERS_PER_DISTANCE_UNIT);
 
-type GameState = 'menu' | 'select' | 'playing';
+type GameState = 'menu' | 'select' | 'playing' | 'gameover';
+
+interface RenderEntity {
+  distance: number;
+  lateralOffset: number;
+  kind: 'obstacle' | 'pickup';
+  obstacleType?: ObstacleType;
+  pickupCategory?: PickupCategory;
+  pickupTier?: PickupTier;
+}
 
 export class Game {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly input = new InputManager();
   private track = new Track();
   private obstacles = new ObstacleField();
+  private pickups = new PickupField();
 
   private readonly width: number;
   private readonly height: number;
@@ -44,6 +62,7 @@ export class Game {
   private racerIndex = 0;
   private carIndex = 0;
   private selectFocus: SelectFocus = 'racer';
+  private difficultyModifiers: DifficultyModifiers = DIFFICULTY_SETTINGS.medium;
 
   // The car+driver+difficulty tuning, before the current road surface is factored in.
   private baseTuning: PhysicsTuning = PHYSICS;
@@ -56,6 +75,10 @@ export class Game {
   private surfaceElapsedDistance = 0;
   private surfaceBannerTimer = 0;
   private collisionFlashTimer = 0;
+
+  private fuel = STATUS_MAX;
+  private damage = 0;
+  private gameOverReason: GameOverReason | null = null;
 
   private speedFrac = 0; // 0..1 of tuning.MAX_SPEED_KMH
   private playerX = 0; // lateral offset, -1..1 is on the road
@@ -82,6 +105,8 @@ export class Game {
       this.updateMenu();
     } else if (this.state === 'select') {
       this.updateSelect();
+    } else if (this.state === 'gameover') {
+      this.updateGameOver();
     } else {
       this.update(dt);
     }
@@ -137,8 +162,20 @@ export class Game {
     if (start) this.startGame();
   }
 
+  private updateGameOver(): void {
+    const input = this.input;
+    if (input.consumePressed('Enter')) {
+      this.state = 'select';
+      return;
+    }
+    if (input.consumePressed('Escape')) {
+      this.state = 'menu';
+    }
+  }
+
   private startGame(): void {
     const modifiers = DIFFICULTY_SETTINGS[this.difficulty];
+    this.difficultyModifiers = modifiers;
     let tuning = applyDifficulty(PHYSICS, modifiers);
     tuning = applyTraits(tuning, RACERS[this.racerIndex].traits);
     tuning = applyTraits(tuning, CARS[this.carIndex].traits);
@@ -153,7 +190,11 @@ export class Game {
 
     this.track = new Track();
     this.obstacles = new ObstacleField(modifiers.obstacleGapMultiplier);
+    this.pickups = new PickupField();
     this.collisionFlashTimer = 0;
+    this.fuel = STATUS_MAX;
+    this.damage = 0;
+    this.gameOverReason = null;
     this.speedFrac = 0;
     this.playerX = 0;
     this.distance = 0;
@@ -197,22 +238,35 @@ export class Game {
     this.distance += distanceDelta;
     this.track.update(distanceDelta, dt);
     this.updateSurface(dt, distanceDelta);
+    this.fuel = consumeFuel(this.fuel, distanceDelta, FUEL_CONSUMPTION_PER_DISTANCE_UNIT * this.difficultyModifiers.fuelConsumptionMultiplier);
 
     const effectiveCurve = this.track.curve * this.curveIntensity;
     this.playerX = computeSteer(this.playerX, controls, effectiveCurve, this.speedFrac, dt, this.tuning);
 
-    this.obstacles.update(this.distance, this.surface, OBSTACLE_DRAW_DISTANCE_UNITS);
-    const hit = this.obstacles.checkCollision(
-      this.distance,
-      this.playerX,
-      OBSTACLE_COLLISION_WINDOW_UNITS,
-      OBSTACLE_COLLISION_LATERAL_THRESHOLD,
-    );
+    this.obstacles.update(this.distance, this.surface, TRACK_ENTITY_DRAW_DISTANCE_UNITS);
+    const hit = this.obstacles.checkCollision(this.distance, this.playerX, COLLISION_WINDOW_UNITS, OBSTACLE_LATERAL_THRESHOLD);
     if (hit) {
       this.speedFrac *= this.tuning.COLLISION_SPEED_RETAIN;
+      this.damage = applyDamage(this.damage, COLLISION_DAMAGE_PER_HIT * this.difficultyModifiers.collisionDamageMultiplier);
       this.collisionFlashTimer = COLLISION_FLASH_SECONDS;
     }
     this.collisionFlashTimer = Math.max(0, this.collisionFlashTimer - dt);
+
+    this.pickups.update(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS);
+    const collected = this.pickups.checkCollected(this.distance, this.playerX, COLLISION_WINDOW_UNITS, PICKUP_LATERAL_THRESHOLD);
+    if (collected) {
+      if (collected.category === 'fuel') {
+        this.fuel = refuel(this.fuel, collected.amount);
+      } else {
+        this.damage = applyDamage(this.damage, -collected.amount);
+      }
+    }
+
+    const gameOverReason = checkGameOver(this.fuel, this.damage);
+    if (gameOverReason) {
+      this.gameOverReason = gameOverReason;
+      this.state = 'gameover';
+    }
   }
 
   private render(nowMs: number): void {
@@ -237,6 +291,17 @@ export class Game {
       return;
     }
 
+    if (this.state === 'gameover') {
+      drawGameOver(ctx, width, height, {
+        lang: this.lang,
+        reason: this.gameOverReason ?? 'fuel',
+        distanceM: this.distance * METERS_PER_DISTANCE_UNIT,
+        bodyColors: CARS[this.carIndex].bodyColors,
+        nowMs,
+      });
+      return;
+    }
+
     const strings = STRINGS[this.lang];
     const effectiveCurve = this.track.curve * this.curveIntensity;
     const bodyColors = CARS[this.carIndex].bodyColors;
@@ -253,19 +318,37 @@ export class Game {
       surfaceVisual: surfaceSpec.visual,
     });
 
-    for (const obstacle of this.obstacles.getVisible(this.distance, OBSTACLE_DRAW_DISTANCE_UNITS)) {
+    const entities: RenderEntity[] = [
+      ...this.obstacles.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS).map(
+        (o): RenderEntity => ({ distance: o.distance, lateralOffset: o.lateralOffset, kind: 'obstacle', obstacleType: o.type }),
+      ),
+      ...this.pickups.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS).map(
+        (p): RenderEntity => ({
+          distance: p.distance,
+          lateralOffset: p.lateralOffset,
+          kind: 'pickup',
+          pickupCategory: p.category,
+          pickupTier: p.tier,
+        }),
+      ),
+    ].sort((a, b) => b.distance - a.distance);
+
+    for (const entity of entities) {
       const placement = worldToScreen({
-        deltaDistance: obstacle.distance - this.distance,
-        drawDistanceUnits: OBSTACLE_DRAW_DISTANCE_UNITS,
+        deltaDistance: entity.distance - this.distance,
+        drawDistanceUnits: TRACK_ENTITY_DRAW_DISTANCE_UNITS,
         width,
         height,
         horizonY: this.horizonY,
         curve: effectiveCurve,
         playerOffset: this.playerX,
-        lateralOffset: obstacle.lateralOffset,
+        lateralOffset: entity.lateralOffset,
       });
-      if (placement.visible) {
-        drawObstacle(ctx, obstacle.type, placement.x, placement.y, placement.scale);
+      if (!placement.visible) continue;
+      if (entity.kind === 'obstacle' && entity.obstacleType) {
+        drawObstacle(ctx, entity.obstacleType, placement.x, placement.y, placement.scale);
+      } else if (entity.kind === 'pickup' && entity.pickupCategory && entity.pickupTier) {
+        drawPickup(ctx, entity.pickupCategory, entity.pickupTier, placement.x, placement.y, placement.scale);
       }
     }
 
@@ -285,6 +368,8 @@ export class Game {
       showIntro: this.showIntro,
       surfaceName: surfaceSpec.name[this.lang],
       surfaceHighlighted: this.surfaceBannerTimer > 0,
+      fuel: this.fuel,
+      damage: this.damage,
     });
   }
 }
