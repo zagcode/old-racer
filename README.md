@@ -25,6 +25,12 @@ Em todas as telas de seleção: `↑`/`↓` troca o campo em foco, `←`/`→` m
 valor, `Enter` avança. `Esc` volta um passo (corrida → seleção → tela
 inicial), sempre preservando as escolhas já feitas.
 
+A tela inicial, a de seleção de corredor/carro e a de Fim de Jogo
+compartilham a mesma arte de fundo (`public/old-racer-art.png`, um mural de
+volantes e rodas vintage com "OLD RACER" pintado na parede), escurecida
+para manter o texto legível. O favicon da página (`public/favicon.png`) é
+um volante de madeira ilustrado.
+
 ## Controles (durante a corrida)
 
 | Tecla       | Ação          |
@@ -60,6 +66,44 @@ dificuldade escolhida controla tanto a frequência dos obstáculos (fácil =
 mais espaçados) quanto a severidade da batida (fácil = perde menos
 velocidade).
 
+Obstáculos e itens coletáveis continuam visíveis (com um fade) por um
+instante depois de alcançados, em vez de sumir da tela um frame antes de
+"tocar" o carro — sem isso, colisões e coletas pareciam não contar, porque
+o objeto já tinha desaparecido antes do jogador perceber o contato.
+
+A colisão/coleta em si só é avaliada no frame exato em que o carro cruza a
+posição do objeto, usando a posição lateral daquele instante — não numa
+janela de vários frames. Isso evita "acertos fantasma": sem essa regra, dava
+pra desviar de um obstáculo e, alguns frames depois (com o desenho já
+sumindo), esterçar de volta pra antiga faixa dele e ainda tomar dano; o
+mesmo valia (ao contrário) para itens, que podiam parecer "não sumir" por
+não terem sido de fato coletados.
+
+## Combustível, dano e itens coletáveis
+
+O carro tem um tanque de combustível e uma barra de dano (0-100%, mostrados
+no HUD). O combustível esvazia com a distância percorrida — sem
+combustível, a corrida acaba. Cada colisão com um obstáculo (qualquer tipo)
+soma um dano fixo de 15% à barra — se ela encher, o carro se estraca e a
+corrida também acaba. Esse dano fixo e a taxa de consumo de combustível
+ainda mudam com a dificuldade escolhida (fácil bate mais leve, difícil mais
+forte), mas o obstáculo em si não tem raridade/porcentagem variável.
+
+Pela pista aparecem itens coletáveis para repor as duas barras: um galão
+de gasolina (recupera combustível) e uma chave de roda (repara o dano),
+esses sim em 3 raridades, diferenciadas visualmente: **10%** tem o desenho
+normal, **25%** ganha um brilho ao redor, e **50%** (a mais rara) é toda
+dourada. No instante em que um item é coletado, o desenho dele some e um
+anel expansivo com "+X%" aparece por um instante no lugar, deixando claro
+o que foi ganho.
+
+Quando a corrida acaba, aparece uma tela de Fim de Jogo com a distância
+alcançada, `Enter` para tentar de novo (volta à seleção de corredor/carro)
+e `Esc` para voltar ao menu inicial. A imagem muda conforme o motivo: sem
+combustível mostra o carro parado normalmente no acostamento com uma placa
+de posto a 100 km; carro destruído (dano) mostra o carro quebrado — pneus
+murchos, para-brisa rachado, fumaça subindo do motor.
+
 ## Testes
 
 ```bash
@@ -74,13 +118,15 @@ dados de corredores/carros/superfícies/obstáculos (contagem exata de
 vantagens/desvantagens, labels traduzidos, mapeamento 1:1 terreno→
 obstáculo), geração de curvas da pista, o gatilho de troca de superfície
 (tempo OU distância, o que vier primeiro), o spawn/colisão/poda de
-obstáculos (incluindo um bug real que um teste manual no navegador
-pegou: sem lookahead, obstáculos nunca ficavam visíveis a tempo de serem
-desviados), o posicionamento em perspectiva na tela, navegação das telas
-de menu e seleção (trocar campo, mudar valor, confirmar) e leitura de
-teclado — inclusive teclas de toque único (Enter/Escape) via detecção de
-borda. Isso é para que mudanças futuras não quebrem esse contrato sem que
-os testes acusem.
+obstáculos e itens coletáveis (incluindo bugs reais pegos jogando: sem
+lookahead, obstáculos/itens nunca ficavam visíveis a tempo de serem
+desviados/coletados; e sem a checagem de cruzamento exato no frame, dava
+pra "acertar fantasmas" esterçando de volta pra uma faixa já passada),
+consumo de combustível, dano/reparo e a condição de fim de jogo, o posicionamento em
+perspectiva na tela, navegação das telas de menu e seleção (trocar campo,
+mudar valor, confirmar) e leitura de teclado — inclusive teclas de toque
+único (Enter/Escape) via detecção de borda. Isso é para que mudanças
+futuras não quebrem esse contrato sem que os testes acusem.
 
 ## Estrutura
 
@@ -92,8 +138,16 @@ os testes acusem.
 - `src/game/surfaces.ts` — os 7 tipos de superfície de pista (modificadores de física, cores) e o gatilho puro de troca (`advanceSurfaceCycle`).
 - `src/game/obstacles.ts` — mapeamento terreno→obstáculo e o `ObstacleField` (spawn com lookahead, colisão, poda).
 - `src/game/obstacleSprites.ts` — desenho vetorial de cada obstáculo (buraco, pneu, pedra, moita, castelo de areia, lenha, iglu).
+- `src/game/raceStatus.ts` — combustível e dano puros (consumir, reabastecer, reparar) e a condição de fim de jogo (`checkGameOver`).
+- `src/game/pickups.ts` — o `PickupField` (galão de combustível / chave de roda, 3 raridades, mesmo spawn/colisão/poda do `ObstacleField`).
+- `src/game/pickupSprites.ts` — desenho vetorial dos itens coletáveis, com cor/brilho por raridade (normal/brilho/dourado).
+- `src/game/pickupPopEffect.ts` — anel + texto flutuante ("+X%") mostrado no instante em que um item é coletado.
+- `src/game/gameOver.ts` — tela de Fim de Jogo; escolhe entre o carro quebrado (dano) ou o carro parado + placa de posto (sem combustível).
+- `src/game/wreckedCar.ts` — o carro quebrado (pneus murchos, para-brisa rachado, fumaça) usado no fim de jogo por dano.
+- `src/game/roadSign.ts` — a placa de posto de gasolina usada no fim de jogo por falta de combustível.
 - `src/game/i18n.ts` — strings localizadas (pt-BR/en/es).
-- `src/game/menuChrome.ts` — elementos visuais compartilhados entre as telas (fundo com volantes, linha de seleção em pílulas).
+- `src/game/menuChrome.ts` — elementos visuais compartilhados entre as telas (fundo com a arte, linha de seleção em pílulas).
+- `src/game/assets.ts` — carrega a arte de fundo uma única vez (fica `null` até terminar de carregar).
 - `src/game/menu.ts` — tela inicial (idioma/dificuldade) e sua transição pura de estado (`advanceMenu`).
 - `src/game/select.ts` — tela de seleção de corredor/carro e sua transição pura de estado (`advanceSelect`).
 - `src/game/track.ts` — geração procedural infinita de retas e curvas.

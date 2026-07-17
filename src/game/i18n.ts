@@ -4,7 +4,6 @@ export const LANGUAGES: Lang[] = ['pt-BR', 'en', 'es'];
 
 export interface Strings {
   gameTitle: string;
-  tagline: string;
   languageLabel: string;
   difficultyLabel: string;
   easy: string;
@@ -29,7 +28,6 @@ export interface Strings {
 export const STRINGS: Record<Lang, Strings> = {
   'pt-BR': {
     gameTitle: 'OLD RACER',
-    tagline: 'corrida como antigamente',
     languageLabel: 'Idioma',
     difficultyLabel: 'Dificuldade',
     easy: 'Fácil',
@@ -52,7 +50,6 @@ export const STRINGS: Record<Lang, Strings> = {
   },
   en: {
     gameTitle: 'OLD RACER',
-    tagline: 'racing like the old days',
     languageLabel: 'Language',
     difficultyLabel: 'Difficulty',
     easy: 'Easy',
@@ -75,7 +72,6 @@ export const STRINGS: Record<Lang, Strings> = {
   },
   es: {
     gameTitle: 'OLD RACER',
-    tagline: 'carrera como en los viejos tiempos',
     languageLabel: 'Idioma',
     difficultyLabel: 'Dificultad',
     easy: 'Fácil',

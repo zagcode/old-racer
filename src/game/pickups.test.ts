@@ -38,32 +38,51 @@ describe('PickupField', () => {
     expect(visible.every((p) => p.distance >= 500)).toBe(true);
   });
 
-  it('checkCollected detects a pickup within the window and lateral threshold, and marks it collected', () => {
+  it('checkCollected detects a pickup crossed this frame, within the lateral threshold, and marks it collected', () => {
     const field = new PickupField(fixedRng);
     field.update(1050);
-    const collected = field.checkCollected(1050, 0, 20, 0.3);
+    const collected = field.checkCollected(1045, 1050, 0, 0.3); // player moved from 1045 to 1050 this frame
     expect(collected).not.toBeNull();
     expect(collected?.collected).toBe(true);
   });
 
-  it('a collected pickup no longer appears in getVisible', () => {
+  it('a collected pickup no longer appears in getVisible, even within the behind-fade margin', () => {
     const field = new PickupField(fixedRng);
     field.update(1050);
-    expect(field.checkCollected(1050, 0, 20, 0.3)).not.toBeNull();
-    expect(field.getVisible(1050, 1200)).toHaveLength(0);
+    expect(field.checkCollected(1045, 1050, 0, 0.3)).not.toBeNull();
+    expect(field.getVisible(1050, 1200, 40)).toHaveLength(0);
   });
 
-  it('does not report a collection when the player is laterally far from the pickup', () => {
+  it('cannot retroactively collect a pickup by steering into its lane after already passing it', () => {
+    // Regression: an earlier trailing-window design let the player cross a pickup
+    // off-center (missing it), then steer into its old lane a few frames later and
+    // still collect it, even though it had visually scrolled past by then.
     const field = new PickupField(fixedRng);
     field.update(1050);
-    expect(field.checkCollected(1050, 1.0, 20, 0.3)).toBeNull();
+    expect(field.checkCollected(1045, 1050, 1.0, 0.3)).toBeNull(); // crosses it, misses (far off to the side)
+    expect(field.checkCollected(1050, 1065, 0, 0.3)).toBeNull(); // steers back to center well after passing — must not collect
+  });
+
+  it('an uncollected, just-passed pickup remains visible within the behind-fade margin', () => {
+    // Regression: without this margin, a pickup vanished the instant it was passed,
+    // a frame before it could ever look "collected" — see scene.ts's BEHIND_FADE_UNITS.
+    const field = new PickupField(fixedRng);
+    field.update(1050);
+    expect(field.getVisible(1060, 1200)).toHaveLength(0);
+    expect(field.getVisible(1060, 1200, 40)).toHaveLength(1);
+  });
+
+  it('does not report a collection when the player is laterally far from the pickup at the crossing frame', () => {
+    const field = new PickupField(fixedRng);
+    field.update(1050);
+    expect(field.checkCollected(1045, 1050, 1.0, 0.3)).toBeNull();
   });
 
   it('does not retrigger a collection with an already-collected pickup', () => {
     const field = new PickupField(fixedRng);
     field.update(1050);
-    expect(field.checkCollected(1050, 0, 20, 0.3)).not.toBeNull();
-    expect(field.checkCollected(1055, 0, 20, 0.3)).toBeNull();
+    expect(field.checkCollected(1045, 1050, 0, 0.3)).not.toBeNull();
+    expect(field.checkCollected(1050, 1055, 0, 0.3)).toBeNull();
   });
 
   /** Walks `distance` forward in small steps (like real gameplay) so nothing spawned

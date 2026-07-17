@@ -34,7 +34,7 @@ function pickTier(rng: () => number): TierSpec {
     if (roll < spec.weight) return spec;
     roll -= spec.weight;
   }
-  return TIERS[TIERS.length - 1];
+  return TIERS.at(-1)!;
 }
 
 function pickCategory(rng: () => number): PickupCategory {
@@ -43,7 +43,9 @@ function pickCategory(rng: () => number): PickupCategory {
 
 const MIN_GAP_UNITS = 700;
 const MAX_GAP_UNITS = 1400;
-const LATERAL_RANGE = 0.7;
+// Narrower than obstacles' dodge range: pickups are meant to be grabbed, not avoided,
+// so they spawn closer to the road's center on average.
+const LATERAL_RANGE = 0.55;
 const PRUNE_MARGIN_UNITS = 300;
 
 function randomGap(rng: () => number): number {
@@ -90,22 +92,30 @@ export class PickupField {
     }
   }
 
-  /** Uncollected pickups between `distance` and `distance + drawDistanceUnits` ahead, farthest first. */
-  getVisible(distance: number, drawDistanceUnits: number): Pickup[] {
+  /**
+   * Uncollected pickups between `distance - behindMarginUnits` and
+   * `distance + drawDistanceUnits`, farthest first. The trailing margin keeps a
+   * just-reached (but not collected) pickup rendering briefly instead of popping out
+   * of view the instant it's technically behind the player — see scene.ts's
+   * BEHIND_FADE_UNITS. An actually-collected pickup always disappears immediately.
+   */
+  getVisible(distance: number, drawDistanceUnits: number, behindMarginUnits: number = 0): Pickup[] {
     return this.pickups
-      .filter((p) => !p.collected && p.distance >= distance && p.distance <= distance + drawDistanceUnits)
+      .filter((p) => !p.collected && p.distance >= distance - behindMarginUnits && p.distance <= distance + drawDistanceUnits)
       .sort((a, b) => b.distance - a.distance);
   }
 
   /**
-   * Returns the pickup just collected (and marks it so, so it can't be collected
-   * twice), or null. `windowUnits` mirrors ObstacleField.checkCollision's trailing
-   * window.
+   * Returns the pickup the player's forward movement crossed *this frame* (and marks
+   * it collected, so it can't be collected twice), or null. Mirrors
+   * ObstacleField.checkCollision's one-frame-crossing model: only the lateral
+   * position at the exact moment of passing counts, so drifting into a pickup's lane
+   * after already passing it can't retroactively collect it.
    */
-  checkCollected(distance: number, playerX: number, windowUnits: number, lateralThreshold: number): Pickup | null {
+  checkCollected(previousDistance: number, currentDistance: number, playerX: number, lateralThreshold: number): Pickup | null {
     for (const pickup of this.pickups) {
       if (pickup.collected) continue;
-      if (pickup.distance > distance || pickup.distance < distance - windowUnits) continue;
+      if (pickup.distance <= previousDistance || pickup.distance > currentDistance) continue;
       if (Math.abs(pickup.lateralOffset - playerX) > lateralThreshold) continue;
       pickup.collected = true;
       return pickup;

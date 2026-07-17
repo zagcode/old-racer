@@ -148,6 +148,10 @@ export interface ScreenPlacement {
   y: number;
   scale: number;
   visible: boolean;
+  /** 1 while still approaching; fades to 0 over BEHIND_FADE_UNITS after being reached,
+   *  so a passed obstacle/pickup lingers at the car for a beat instead of popping out
+   *  of existence the instant it's technically "behind". */
+  alpha: number;
 }
 
 export interface WorldToScreenSpec {
@@ -161,29 +165,39 @@ export interface WorldToScreenSpec {
   lateralOffset: number;
 }
 
+/** How far behind the player (in world-distance units) an object keeps rendering,
+ *  pinned at the bottom of the screen and fading out, after being reached. Comfortably
+ *  covers the collision/collection trailing window so there's always a visible "it's
+ *  right here" moment instead of the object vanishing a frame before contact. Exported
+ *  so ObstacleField/PickupField.getVisible can use the same margin. */
+export const BEHIND_FADE_UNITS = 40;
+
 /**
- * Places a world object (an obstacle) on screen given how far ahead of the player it
- * is. `drawDistanceUnits` is how many world-distance units ahead the object starts
- * being visible (at the horizon); it reaches the player (bottom of screen, scale 1)
- * as `deltaDistance` shrinks to 0. Objects behind the player or beyond the draw
- * distance are marked not visible.
+ * Places a world object (an obstacle or pickup) on screen given how far ahead of the
+ * player it is. `drawDistanceUnits` is how many world-distance units ahead the object
+ * starts being visible (at the horizon); it reaches the player (bottom of screen,
+ * scale 1) as `deltaDistance` shrinks to 0, then lingers there briefly, fading out, as
+ * `deltaDistance` continues down to -BEHIND_FADE_UNITS. Objects further behind or
+ * beyond the draw distance are marked not visible.
  */
 export function worldToScreen(spec: WorldToScreenSpec): ScreenPlacement {
   const { deltaDistance, drawDistanceUnits, width, height, horizonY, curve, playerOffset, lateralOffset } = spec;
 
-  if (deltaDistance < 0 || deltaDistance > drawDistanceUnits) {
-    return { x: 0, y: 0, scale: 0, visible: false };
+  if (deltaDistance < -BEHIND_FADE_UNITS || deltaDistance > drawDistanceUnits) {
+    return { x: 0, y: 0, scale: 0, visible: false, alpha: 0 };
   }
 
   const t = clamp(1 - deltaDistance / drawDistanceUnits, 0, 1);
   const y = horizonY + (height - horizonY) * t;
   const { roadHalfWidth, centerX } = roadPerspectiveAt(t, width, curve, playerOffset);
   const roadHalfWidthBottom = width * ROAD_HALF_WIDTH_BOTTOM_FRACTION;
+  const alpha = deltaDistance >= 0 ? 1 : clamp(1 + deltaDistance / BEHIND_FADE_UNITS, 0, 1);
 
   return {
     x: centerX + lateralOffset * roadHalfWidth,
     y,
     scale: roadHalfWidth / roadHalfWidthBottom,
     visible: true,
+    alpha,
   };
 }

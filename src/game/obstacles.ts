@@ -22,8 +22,8 @@ export interface Obstacle {
   hit: boolean;
 }
 
-const MIN_GAP_UNITS = 180;
-const MAX_GAP_UNITS = 420;
+const MIN_GAP_UNITS = 350;
+const MAX_GAP_UNITS = 700;
 const LATERAL_RANGE = 0.75;
 const PRUNE_MARGIN_UNITS = 300;
 
@@ -77,22 +77,29 @@ export class ObstacleField {
     }
   }
 
-  /** Obstacles between `distance` and `distance + drawDistanceUnits` ahead, farthest first (for back-to-front painting). */
-  getVisible(distance: number, drawDistanceUnits: number): Obstacle[] {
+  /**
+   * Obstacles between `distance - behindMarginUnits` and `distance + drawDistanceUnits`,
+   * farthest first (for back-to-front painting). The small trailing margin keeps a
+   * just-reached obstacle rendering (see scene.ts's BEHIND_FADE_UNITS) instead of
+   * popping out of view the instant it's technically behind the player.
+   */
+  getVisible(distance: number, drawDistanceUnits: number, behindMarginUnits: number = 0): Obstacle[] {
     return this.obstacles
-      .filter((o) => o.distance >= distance && o.distance <= distance + drawDistanceUnits)
+      .filter((o) => o.distance >= distance - behindMarginUnits && o.distance <= distance + drawDistanceUnits)
       .sort((a, b) => b.distance - a.distance);
   }
 
   /**
-   * Returns the obstacle just reached (and marks it hit, so it can't retrigger), or
-   * null. `windowUnits` is how far behind the player's current distance still counts
-   * as "just reached" — roughly the car's length in world units.
+   * Returns the obstacle the player's forward movement crossed *this frame* (and
+   * marks it hit, so it can't retrigger), or null. Checking against a one-frame
+   * crossing — rather than a multi-frame trailing window — means steering into an
+   * obstacle's old lane *after* already passing it can never retroactively count as a
+   * hit; only the lateral position at the exact moment of passing matters.
    */
-  checkCollision(distance: number, playerX: number, windowUnits: number, lateralThreshold: number): Obstacle | null {
+  checkCollision(previousDistance: number, currentDistance: number, playerX: number, lateralThreshold: number): Obstacle | null {
     for (const obstacle of this.obstacles) {
       if (obstacle.hit) continue;
-      if (obstacle.distance > distance || obstacle.distance < distance - windowUnits) continue;
+      if (obstacle.distance <= previousDistance || obstacle.distance > currentDistance) continue;
       if (Math.abs(obstacle.lateralOffset - playerX) > lateralThreshold) continue;
       obstacle.hit = true;
       return obstacle;

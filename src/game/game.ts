@@ -1,6 +1,6 @@
 import { InputManager } from './input';
 import { Track } from './track';
-import { drawBackground, drawRoad, drawOffRoadWarning, drawCollisionFlash, worldToScreen } from './scene';
+import { drawBackground, drawRoad, drawOffRoadWarning, drawCollisionFlash, worldToScreen, BEHIND_FADE_UNITS } from './scene';
 import { drawCar } from './car';
 import { drawHud } from './hud';
 import { drawGameOver } from './gameOver';
@@ -17,6 +17,7 @@ import { ObstacleField, type ObstacleType } from './obstacles';
 import { drawObstacle } from './obstacleSprites';
 import { PickupField, type PickupCategory, type PickupTier } from './pickups';
 import { drawPickup } from './pickupSprites';
+import { drawPickupPop } from './pickupPopEffect';
 import { applyDamage, checkGameOver, consumeFuel, refuel, STATUS_MAX, type GameOverReason } from './raceStatus';
 
 const METERS_PER_DISTANCE_UNIT = 0.25;
@@ -25,11 +26,12 @@ const SURFACE_CHANGE_METERS = 1000;
 const SURFACE_CHANGE_DISTANCE_UNITS = SURFACE_CHANGE_METERS / METERS_PER_DISTANCE_UNIT;
 const SURFACE_BANNER_SECONDS = 2.5;
 const TRACK_ENTITY_DRAW_DISTANCE_UNITS = 1200;
-const COLLISION_WINDOW_UNITS = 18;
-const OBSTACLE_LATERAL_THRESHOLD = 0.22;
-const PICKUP_LATERAL_THRESHOLD = 0.3;
+const OBSTACLE_LATERAL_THRESHOLD = 0.28;
+const PICKUP_LATERAL_THRESHOLD = 0.38;
 const COLLISION_FLASH_SECONDS = 0.6;
-const COLLISION_DAMAGE_PER_HIT = 25;
+const PICKUP_POP_SECONDS = 0.5;
+// Flat damage for every obstacle type — unlike pickups, obstacles don't have rarity tiers.
+const COLLISION_DAMAGE_PER_HIT = 15;
 // A full tank lasts ~3000m of travel at Medium difficulty.
 const FUEL_CONSUMPTION_PER_DISTANCE_UNIT = STATUS_MAX / (3000 / METERS_PER_DISTANCE_UNIT);
 
@@ -79,6 +81,10 @@ export class Game {
   private fuel = STATUS_MAX;
   private damage = 0;
   private gameOverReason: GameOverReason | null = null;
+
+  private pickupPopTimer = 0;
+  private pickupPopCategory: PickupCategory | null = null;
+  private pickupPopAmount = 0;
 
   private speedFrac = 0; // 0..1 of tuning.MAX_SPEED_KMH
   private playerX = 0; // lateral offset, -1..1 is on the road
@@ -195,6 +201,9 @@ export class Game {
     this.fuel = STATUS_MAX;
     this.damage = 0;
     this.gameOverReason = null;
+    this.pickupPopTimer = 0;
+    this.pickupPopCategory = null;
+    this.pickupPopAmount = 0;
     this.speedFrac = 0;
     this.playerX = 0;
     this.distance = 0;
@@ -234,6 +243,7 @@ export class Game {
 
     this.speedFrac = computeSpeed(this.speedFrac, controls, offRoad, dt, this.tuning);
 
+    const previousDistance = this.distance;
     const distanceDelta = this.speedFrac * this.tuning.DISTANCE_UNITS_PER_SEC_AT_MAX * dt;
     this.distance += distanceDelta;
     this.track.update(distanceDelta, dt);
@@ -244,7 +254,7 @@ export class Game {
     this.playerX = computeSteer(this.playerX, controls, effectiveCurve, this.speedFrac, dt, this.tuning);
 
     this.obstacles.update(this.distance, this.surface, TRACK_ENTITY_DRAW_DISTANCE_UNITS);
-    const hit = this.obstacles.checkCollision(this.distance, this.playerX, COLLISION_WINDOW_UNITS, OBSTACLE_LATERAL_THRESHOLD);
+    const hit = this.obstacles.checkCollision(previousDistance, this.distance, this.playerX, OBSTACLE_LATERAL_THRESHOLD);
     if (hit) {
       this.speedFrac *= this.tuning.COLLISION_SPEED_RETAIN;
       this.damage = applyDamage(this.damage, COLLISION_DAMAGE_PER_HIT * this.difficultyModifiers.collisionDamageMultiplier);
@@ -253,14 +263,18 @@ export class Game {
     this.collisionFlashTimer = Math.max(0, this.collisionFlashTimer - dt);
 
     this.pickups.update(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS);
-    const collected = this.pickups.checkCollected(this.distance, this.playerX, COLLISION_WINDOW_UNITS, PICKUP_LATERAL_THRESHOLD);
+    const collected = this.pickups.checkCollected(previousDistance, this.distance, this.playerX, PICKUP_LATERAL_THRESHOLD);
     if (collected) {
       if (collected.category === 'fuel') {
         this.fuel = refuel(this.fuel, collected.amount);
       } else {
         this.damage = applyDamage(this.damage, -collected.amount);
       }
+      this.pickupPopTimer = PICKUP_POP_SECONDS;
+      this.pickupPopCategory = collected.category;
+      this.pickupPopAmount = collected.amount;
     }
+    this.pickupPopTimer = Math.max(0, this.pickupPopTimer - dt);
 
     const gameOverReason = checkGameOver(this.fuel, this.damage);
     if (gameOverReason) {
@@ -319,10 +333,10 @@ export class Game {
     });
 
     const entities: RenderEntity[] = [
-      ...this.obstacles.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS).map(
+      ...this.obstacles.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS, BEHIND_FADE_UNITS).map(
         (o): RenderEntity => ({ distance: o.distance, lateralOffset: o.lateralOffset, kind: 'obstacle', obstacleType: o.type }),
       ),
-      ...this.pickups.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS).map(
+      ...this.pickups.getVisible(this.distance, TRACK_ENTITY_DRAW_DISTANCE_UNITS, BEHIND_FADE_UNITS).map(
         (p): RenderEntity => ({
           distance: p.distance,
           lateralOffset: p.lateralOffset,
@@ -345,11 +359,13 @@ export class Game {
         lateralOffset: entity.lateralOffset,
       });
       if (!placement.visible) continue;
+      ctx.globalAlpha = placement.alpha;
       if (entity.kind === 'obstacle' && entity.obstacleType) {
         drawObstacle(ctx, entity.obstacleType, placement.x, placement.y, placement.scale);
       } else if (entity.kind === 'pickup' && entity.pickupCategory && entity.pickupTier) {
         drawPickup(ctx, entity.pickupCategory, entity.pickupTier, placement.x, placement.y, placement.scale);
       }
+      ctx.globalAlpha = 1;
     }
 
     const offRoadIntensity = Math.min(1, Math.max(0, Math.abs(this.playerX) - this.tuning.OFFROAD_LIMIT) * 2.5);
@@ -360,6 +376,14 @@ export class Game {
     if (this.input.left) steerTilt = -1;
     else if (this.input.right) steerTilt = 1;
     drawCar(ctx, width / 2, height - 46, 0.68, steerTilt, bodyColors);
+
+    if (this.pickupPopTimer > 0 && this.pickupPopCategory) {
+      drawPickupPop(ctx, width / 2, height - 90, {
+        category: this.pickupPopCategory,
+        amount: this.pickupPopAmount,
+        progress: 1 - this.pickupPopTimer / PICKUP_POP_SECONDS,
+      });
+    }
 
     drawHud(ctx, width, height, {
       strings,

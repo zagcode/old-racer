@@ -92,9 +92,11 @@ function drawSelectableSection<T>(ctx: CanvasRenderingContext2D, spec: Selectabl
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 5;
 
   ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
-  ctx.fillStyle = focused ? '#ffffff' : '#9a93a8';
+  ctx.fillStyle = focused ? '#ffffff' : '#c9c4d6';
   ctx.fillText(label.toUpperCase(), centerX, y);
 
   ctx.font = 'bold 24px ui-monospace, Consolas, monospace';
@@ -113,6 +115,7 @@ function drawSelectableSection<T>(ctx: CanvasRenderingContext2D, spec: Selectabl
   traitLine(ctx, centerX, nameY + 42, getTraits(item), lang, true, '▲', '#7bffb0');
   traitLine(ctx, centerX, nameY + 60, getTraits(item), lang, false, '▼', '#ff6b6b');
 
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'left';
 }
 
@@ -128,7 +131,7 @@ export function drawSelect(
 ): void {
   const strings = STRINGS[lang];
 
-  drawMenuBackground(ctx, width, height, nowMs);
+  drawMenuBackground(ctx, width, height);
 
   drawSelectableSection(ctx, {
     centerX: width / 2,
@@ -160,14 +163,17 @@ export function drawSelect(
   });
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#9a93a8';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 5;
+  ctx.fillStyle = '#c9c4d6';
   ctx.font = '13px ui-monospace, Consolas, monospace';
   ctx.fillText(strings.menuHint, width / 2, height * 0.9);
 
   const blink = Math.floor(nowMs / 500) % 2 === 0;
-  ctx.fillStyle = blink ? '#7bffb0' : 'rgba(123, 255, 176, 0.3)';
+  ctx.fillStyle = blink ? '#7bffb0' : 'rgba(123, 255, 176, 0.4)';
   ctx.font = 'bold 16px ui-monospace, Consolas, monospace';
   ctx.fillText(strings.pressEnter, width / 2, height * 0.96);
 
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'left';
 }

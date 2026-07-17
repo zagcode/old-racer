@@ -54,16 +54,9 @@ export function drawMenu(
 ): void {
   const strings = STRINGS[state.lang];
 
-  drawMenuBackground(ctx, width, height, nowMs);
+  drawMenuBackground(ctx, width, height);
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 52px ui-monospace, Consolas, monospace';
-  ctx.fillText(strings.gameTitle, width / 2, height * 0.28);
-
-  ctx.fillStyle = '#c9c4d6';
-  ctx.font = '16px ui-monospace, Consolas, monospace';
-  ctx.fillText(strings.tagline, width / 2, height * 0.28 + 30);
+  // No title here — the "OLD RACER" lettering is already baked into the artwork.
 
   const languageOptions = LANGUAGES.map((lang) => lang.toUpperCase());
   drawSelectRow(ctx, {
@@ -87,14 +80,18 @@ export function drawMenu(
     nowMs,
   });
 
-  ctx.fillStyle = '#9a93a8';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 5;
+  ctx.fillStyle = '#c9c4d6';
   ctx.font = '13px ui-monospace, Consolas, monospace';
   ctx.fillText(strings.menuHint, width / 2, height * 0.82);
 
   const blink = Math.floor(nowMs / 500) % 2 === 0;
-  ctx.fillStyle = blink ? '#7bffb0' : 'rgba(123, 255, 176, 0.3)';
+  ctx.fillStyle = blink ? '#7bffb0' : 'rgba(123, 255, 176, 0.4)';
   ctx.font = 'bold 16px ui-monospace, Consolas, monospace';
   ctx.fillText(strings.pressEnter, width / 2, height * 0.89);
 
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'left';
 }

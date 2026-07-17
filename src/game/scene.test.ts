@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roadPerspectiveAt, worldToScreen } from './scene';
+import { BEHIND_FADE_UNITS, roadPerspectiveAt, worldToScreen } from './scene';
 
 describe('roadPerspectiveAt', () => {
   it('the road is narrower near the horizon (t=0) than at the bottom of the screen (t=1)', () => {
@@ -37,19 +37,33 @@ describe('worldToScreen', () => {
     drawDistanceUnits: 1000,
   };
 
-  it('is not visible when the object is behind the player', () => {
-    expect(worldToScreen({ ...base, deltaDistance: -1 }).visible).toBe(false);
+  it('is not visible once further behind the player than BEHIND_FADE_UNITS', () => {
+    expect(worldToScreen({ ...base, deltaDistance: -(BEHIND_FADE_UNITS + 1) }).visible).toBe(false);
   });
 
   it('is not visible beyond the draw distance', () => {
     expect(worldToScreen({ ...base, deltaDistance: 1001 }).visible).toBe(false);
   });
 
-  it('sits at the bottom of the screen at full scale right at the player', () => {
+  it('sits at the bottom of the screen at full scale right at the player, fully opaque', () => {
     const result = worldToScreen({ ...base, deltaDistance: 0 });
     expect(result.visible).toBe(true);
     expect(result.y).toBeCloseTo(600);
     expect(result.scale).toBeCloseTo(1);
+    expect(result.alpha).toBeCloseTo(1);
+  });
+
+  it('lingers pinned at the bottom of the screen for a bit just after being passed, fading out', () => {
+    // Regression: without this trailing margin, an obstacle/pickup vanished the
+    // instant it was reached, a frame before it could ever look "hit"/"collected".
+    const justPassed = worldToScreen({ ...base, deltaDistance: -1 });
+    expect(justPassed.visible).toBe(true);
+    expect(justPassed.y).toBeCloseTo(600); // still pinned at the bottom, not below it
+    expect(justPassed.alpha).toBeLessThan(1);
+    expect(justPassed.alpha).toBeGreaterThan(0);
+
+    const aboutToVanish = worldToScreen({ ...base, deltaDistance: -(BEHIND_FADE_UNITS - 1) });
+    expect(aboutToVanish.alpha).toBeLessThan(justPassed.alpha);
   });
 
   it('sits near the horizon, at a small scale, at the far edge of the draw distance', () => {
